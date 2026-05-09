@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>⚡ Lightning Storm Visualizer</title>
+<style>
+:root {
+  --bg: #050510;
+  --surface: #0d0d24;
+  --surface2: #151538;
+  --border: #222255;
+  --text: #d0d0ff;
+  --text-dim: #6666aa;
+  --accent: #8878ff;
+  --accent2: #ff6688;
+  --bolt: #aaccff;
+  --bolt-glow: #ffffff;
+  --lightning: #ffe066;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+body.shake { animation: shake 0.15s ease-out; }
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-3px) translateY(1px); }
+  50% { transform: translateX(3px) translateY(-1px); }
+  75% { transform: translateX(-2px) translateY(1px); }
+}
+.app { max-width: 900px; margin: 0 auto; padding: 20px; }
+header { text-align: center; padding: 30px 0 20px; }
+header h1 {
+  font-size: clamp(1.6rem, 5vw, 2.8rem);
+  background: linear-gradient(135deg, #aaccff, #ffe066, #ff6688);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+  font-weight: 800; letter-spacing: -1px;
+}
+header p { color: var(--text-dim); font-size: 0.9rem; margin-top: 6px; }
+.flash-overlay {
+  position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+  background: white; opacity: 0; pointer-events: none; z-index: 100;
+  transition: opacity 0.05s;
+}
+.flash-overlay.flash { opacity: 0.3; }
+.controls {
+  display: flex; flex-wrap: wrap; gap: 16px;
+  align-items: flex-end; justify-content: center;
+  padding: 20px; background: var(--surface);
+  border: 1px solid var(--border); border-radius: 16px; margin-bottom: 16px;
+}
+.control-group { display: flex; flex-direction: column; gap: 4px; min-width: 160px; }
+.control-group label {
+  font-size: 0.7rem; color: var(--text-dim);
+  text-transform: uppercase; letter-spacing: 1.5px; font-weight: 600;
+}
+.control-group input[type="range"] {
+  -webkit-appearance: none; width: 100%; height: 6px;
+  border-radius: 3px; background: var(--surface2); outline: none; cursor: pointer;
+}
+.control-group input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 18px; height: 18px;
+  border-radius: 50%; background: linear-gradient(135deg, var(--accent), var(--accent2));
+  cursor: pointer; box-shadow: 0 0 8px rgba(124,92,252,0.4);
+}
+.control-group .val {
+  font-size: 0.85rem; font-weight: 700; color: var(--accent);
+  text-align: right;
+}
+.btn {
+  padding: 10px 24px; border: none; border-radius: 12px;
+  font-size: 0.85rem; font-weight: 700; cursor: pointer;
+  transition: all 0.3s; text-transform: uppercase; letter-spacing: 1px;
+}
+.btn-primary {
+  background: linear-gradient(135deg, var(--accent), #5c4cfc); color: white;
+  box-shadow: 0 4px 20px rgba(124,92,252,0.3);
+}
+.btn-primary:hover { transform: translateY(-2px); box-shadow: 0 6px 30px rgba(124,92,252,0.4); }
+.btn-danger { background: linear-gradient(135deg, #fc5c5c, var(--accent2)); color: white; }
+.btn-danger:hover { transform: translateY(-2px); }
+.btn-success { background: linear-gradient(135deg, #44cc66, #22aa44); color: white; }
+.btn-success:hover { transform: translateY(-2px); }
+.btn-toggle { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
+.btn-toggle.active { background: var(--accent); border-color: var(--accent); color: white; }
+.btn-group { display: flex; gap: 8px; flex-wrap: wrap; }
+.stats-row {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 12px; margin-bottom: 16px;
+}
+.stat-card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; padding: 14px; text-align: center;
+  transition: all 0.3s; position: relative; overflow: hidden;
+}
+.stat-card::before {
+  content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+  background: linear-gradient(90deg, var(--bolt), var(--lightning));
+}
+.stat-card:hover { transform: translateY(-2px); border-color: var(--bolt); }
+.stat-icon { font-size: 1.3rem; margin-bottom: 4px; }
+.stat-label { font-size: 0.65rem; color: var(--text-dim); text-transform: uppercase; letter-spacing: 1px; }
+.stat-value { font-size: 1.4rem; font-weight: 800; color: var(--bolt); margin-top: 2px; }
+.canvas-container {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 16px; padding: 12px; margin-bottom: 16px;
+  position: relative; min-height: 420px;
+  overflow: hidden;
+}
+canvas { display: block; width: 100%; border-radius: 10px; }
+.facts {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 16px; padding: 20px; margin-bottom: 16px;
+}
+.facts h3 {
+  font-size: 0.95rem; margin-bottom: 12px;
+  color: var(--lightning);
+}
+.fact-item {
+  padding: 10px 0; border-bottom: 1px solid var(--border);
+  font-size: 0.85rem; color: var(--text); line-height: 1.5;
+}
+.fact-item:last-child { border-bottom: none; }
+.fact-item span { color: var(--accent2); font-weight: 600; }
+.hint {
+  text-align: center; color: var(--text-dim); font-size: 0.8rem;
+  padding: 10px;
+}
+@media (max-width: 600px) {
+  .controls { flex-direction: column; }
+  .control-group { min-width: 100%; }
+  .btn-group { width: 100%; }
+  .btn { flex: 1; text-align: center; }
+}
+</style>
+</head>
+<body>
+<div class="flash-overlay" id="flashOverlay"></div>
+<div class="app">
+  <header>
+    <h1>⚡ Lightning Storm Visualizer</h1>
+    <p>Inspired by today's viral science article: "What causes lightning?" — Create your own thunderstorm</p>
+  </header>
+
+  <div class="controls">
+    <div class="control-group">
+      <label>🌩️ Storm Intensity</label>
+      <input type="range" id="intensity" min="1" max="100" value="40">
+      <div class="val" id="intensityVal">40</div>
+    </div>
+    <div class="control-group">
+      <label>💨 Wind Speed</label>
+      <input type="range" id="wind" min="0" max="100" value="10">
+      <div class="val" id="windVal">10</div>
+    </div>
+    <div class="control-group">
+      <label>🌿 Branch Factor</label>
+      <input type="range" id="branch" min="0" max="100" value="50">
+      <div class="val" id="branchVal">50</div>
+    </div>
+    <div class="control-group">
+      <label>🎨 Bolt Color</label>
+      <select id="boltColor" style="padding:8px;border-radius:8px;background:var(--surface2);color:var(--text);border:1px solid var(--border);font-size:0.85rem;">
+        <option value="default">⚡ Classic</option>
+        <option value="red">🔥 Fire</option>
+        <option value="green">🌿 Aurora</option>
+        <option value="purple">🔮 Purple</option>
+        <option value="gold">✨ Golden</option>
+      </select>
+    </div>
+    <div class="btn-group" style="min-width:180px;">
+      <button class="btn btn-primary" id="strikeBtn" onclick="strike()">⚡ Strike!</button>
+      <button class="btn btn-toggle" id="autoBtn" onclick="toggleAuto()">🔄 Auto</button>
+      <button class="btn btn-danger" id="clearBtn" onclick="clearBolts()">🗑️ Clear</button>
+    </div>
+  </div>
+
+  <div class="stats-row">
+    <div class="stat-card">
+      <div class="stat-icon">⚡</div>
+      <div class="stat-label">Total Strikes</div>
+      <div class="stat-value" id="statStrikes">0</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon">🌿</div>
+      <div class="stat-label">Branches</div>
+      <div class="stat-value" id="statBranches">0</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon">⚡</div>
+      <div class="stat-label">Energy (kJ)</div>
+      <div class="stat-value" id="statEnergy">0</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon">🌡️</div>
+      <div class="stat-label">Temp (°C)</div>
+      <div class="stat-value" id="statTemp">0</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon">💨</div>
+      <div class="stat-label">Velocity (km/s)</div>
+      <div class="stat-value" id="statVelocity">0</div>
+    </div>
+  </div>
+
+  <div class="canvas-container">
+    <canvas id="mainCanvas" height="420"></canvas>
+    <div class="hint">👆 Click anywhere on the canvas to strike lightning!</div>
+  </div>
+
+  <div class="facts" id="factsPanel">
+    <h3>📚 Lightning Facts</h3>
+    <div id="factsList"></div>
+  </div>
+</div>
+
+<script>
+// ========== STATE ==========
+const state = {
+  strikes: 0,
+  totalBranches: 0,
+  totalEnergy: 0,
+  maxTemp: 0,
+  maxVelocity: 0,
+  bolts: [],
+  autoMode: false,
+  autoTimer: null,
+  clouds: [],
+  stars: [],
+  windAngle: 0,
+  canvasW: 0,
+  canvasH: 420,
+};
+
+// ========== DOM ==========
+const $ = id => document.getElementById(id);
+const canvas = $('mainCanvas');
+const ctx = canvas.getContext('2d');
+
+// ========== LIGHTNING FACTS ==========
+const lightningFacts = [
+  { icon: "🌡️", text: "A lightning bolt can reach <span>30,000°C</span> — five times hotter than the surface of the Sun!" },
+  { icon: "⚡", text: "Lightning travels at about <span>220,000 km/h</span>, but the return stroke zips upward at <span>70,000,000 km/h</span>." },
+  { icon: "🔋", text: "Each lightning bolt carries about <span>5 billion volts</span> and <span>15,000–200,000 amps</span> of current." },
+  { icon: "🌍", text: "Earth experiences about <span>8 million lightning strikes per day</span> — that's roughly 90 strikes per second." },
+  { icon: "☁️", text: "Lightning forms when <span>ice crystals</span> collide in storm clouds, creating positive and negative charges." },
+  { icon: "💥", text: "The thunder you hear is caused by air expanding <span>100,000x faster than the speed of sound</span> due to rapid heating." },
+  { icon: "🏃", text: "Lightning can strike <span>up to 25 kilometers away</span> from the storm's center — called 'bolt from the blue'." },
+  { icon: "📏", text: "The average lightning bolt is about <span>1-3 kilometers long</span>, but some can extend up to 10 km." },
+  { icon: "🌊", text: "Ocean storms can generate lightning too! The 2007 <span>Lake Nicaragua storm</span> produced 537 strikes in 1 minute." },
+  { icon: "🔴", text: "Volcanic lightning occurs when <span>ash particles</span> rub together in eruption columns, creating massive charge separation." },
+];
+
+let factIndex = 0;
+function rotateFact() {
+  factIndex = (factIndex + 1) % lightningFacts.length;
+  const f = lightningFacts[factIndex];
+  $('factsList').innerHTML = `<div class="fact-item">${f.icon} ${f.text}</div>`;
+}
+rotateFact();
+setInterval(rotateFact, 5000);
+
+// ========== INIT ==========
+function init() {
+  const container = canvas.parentElement;
+  canvas.width = container.clientWidth - 24;
+  canvas.height = 420;
+  state.canvasW = canvas.width;
+  state.canvasH = canvas.height;
+
+  // Generate clouds
+  state.clouds = [];
+  for (let i = 0; i < 8; i++) {
+    state.clouds.push({
+      x: Math.random() * canvas.width,
+      y: 20 + Math.random() * 80,
+      w: 80 + Math.random() * 160,
+      h: 25 + Math.random() * 35,
+      opacity: 0.3 + Math.random() * 0.4,
+      speed: 0.1 + Math.random() * 0.3,
+    });
+  }
+
+  // Generate stars
+  state.stars = [];
+  for (let i = 0; i < 100; i++) {
+    state.stars.push({
+      x: Math.random() * canvas.width,
+      y: Math.random() * canvas.height * 0.3,
+      r: Math.random() * 1.5 + 0.5,
+      brightness: Math.random(),
+      twinkleSpeed: 0.01 + Math.random() * 0.03,
+    });
+  }
+
+  // Wire up controls
+  document.getElementById('intensity').addEventListener('input', e => $('intensityVal').textContent = e.target.value);
+  document.getElementById('wind').addEventListener('input', e => $('windVal').textContent = e.target.value);
+  document.getElementById('branch').addEventListener('input', e => $('branchVal').textContent = e.target.value);
+
+  // Click to strike
+  canvas.addEventListener('click', e => {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const x = (e.clientX - rect.left) * scaleX;
+    const y = (e.clientY - rect.top) * (canvas.height / rect.height);
+    generateBolt(x, 0, x, state.canvasH * 0.6, y);
+  });
+
+  requestAnimationFrame(render);
+}
+
+// ========== LIGHTNING GENERATION ==========
+function getColorScheme(color) {
+  switch(color) {
+    case 'red': return { main: '#ff4444', glow: '#ff8866', secondary: '#ffaa00' };
+    case 'green': return { main: '#44ff88', glow: '#88ffbb', secondary: '#44ffcc' };
+    case 'purple': return { main: '#aa66ff', glow: '#cc88ff', secondary: '#8844ff' };
+    case 'gold': return { main: '#ffcc00', glow: '#ffee66', secondary: '#ff8800' };
+    default: return { main: '#aaccff', glow: '#ffffff', secondary: '#88bbff' };
+  }
+}
+
+function generateBolt(x1, y1, x2, y2, tipY) {
+  const intensity = parseInt($('intensity').value);
+  const wind = parseInt($('wind').value) / 100;
+  const branch = parseInt($('branch').value) / 100;
+  const colorScheme = getColorScheme($('boltColor').value);
+
+  const segments = 8 + Math.floor(intensity * 0.12);
+  const points = [{ x: x1, y: y1 }];
+  const dx = (x2 - x1) / segments;
+  const dy = (y2 - y1) / segments;
+  const jitter = 30 + intensity * 0.8;
+
+  for (let i = 1; i < segments; i++) {
+    const nx = points[i-1].x + dx + (Math.random() - 0.5) * jitter * 2;
+    const ny = points[i-1].y + dy + (Math.random() - 0.5) * jitter;
+    points.push({ x: nx, y: ny });
+  }
+  points.push({ x: x2, y: y2 });
+
+  // Generate branches
+  const branches = [];
+  const numBranches = Math.floor(branch * intensity * 0.3);
+  for (let i = 0; i < numBranches; i++) {
+    const idx = Math.floor(Math.random() * (segments - 3)) + 2;
+    const parent = points[idx];
+    const branchLen = 2 + Math.random() * 5;
+    const branchPoints = [parent];
+    let bx = parent.x + (Math.random() - 0.5) * 40 + wind * 60;
+    let by = parent.y + Math.random() * 40;
+    for (let b = 0; b < branchLen; b++) {
+      bx += (Math.random() - 0.5) * 30 + wind * 20;
+      by += 10 + Math.random() * 20;
+      branchPoints.push({ x: bx, y: by });
+    }
+    branches.push(branchPoints);
+  }
+
+  const energy = Math.floor(200 + Math.random() * 500 * (intensity / 50));
+  const temp = 25000 + Math.floor(Math.random() * 15000);
+  const velocity = (110 + Math.random() * 70).toFixed(0);
+
+  state.strikes++;
+  state.totalBranches += numBranches;
+  state.totalEnergy += energy;
+  state.maxTemp = Math.max(state.maxTemp, temp);
+  state.maxVelocity = Math.max(state.maxVelocity, parseFloat(velocity));
+
+  updateStats();
+  triggerFlash();
+
+  state.bolts.push({
+    points, branches, colorScheme,
+    life: 1.0,
+    decay: 0.015 + Math.random() * 0.02,
+    energy,
+    glowSize: 4 + intensity * 0.15,
+  });
+
+  // Limit bolts
+  if (state.bolts.length > 15) state.bolts.shift();
+}
+
+function strike() {
+  const intensity = parseInt($('intensity').value);
+  const wind = parseInt($('wind').value);
+  const startX = canvas.width * 0.2 + Math.random() * canvas.width * 0.6;
+  const endX = startX + (Math.random() - 0.5) * wind * 2;
+  generateBolt(startX, -10, endX, state.canvasH * 0.65, state.canvasH * 0.7);
+}
+
+// ========== RENDER ==========
+let time = 0;
+function render() {
+  time += 0.016;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // Sky gradient
+  const intensity = parseInt($('intensity').value);
+  const stormDarkness = 0.3 + (intensity / 100) * 0.5;
+  const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  const r = Math.floor(5 + stormDarkness * 20);
+  const g = Math.floor(5 + stormDarkness * 15);
+  const b = Math.floor(20 + stormDarkness * 30);
+  grad.addColorStop(0, `rgb(${r},${g},${b})`);
+  grad.addColorStop(1, `rgb(${Math.min(20, r+10)},${Math.min(15, g+8)},${Math.min(30, b+10)})`);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Stars
+  state.stars.forEach(s => {
+    const twinkle = 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(time * s.twinkleSpeed * 60));
+    const alpha = s.brightness * twinkle * (1 - stormDarkness * 0.5);
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(200,200,255,${alpha})`;
+    ctx.fill();
+  });
+
+  // Clouds
+  const windVal = parseInt($('wind').value);
+  state.clouds.forEach(c => {
+    c.x += c.speed * (windVal / 20);
+    if (c.x > canvas.width + c.w) c.x = -c.w;
+    if (c.x < -c.w * 2) c.x = canvas.width + c.w;
+
+    const stormGlow = 0.15 + (intensity / 100) * 0.35;
+    ctx.save();
+    ctx.globalAlpha = c.opacity;
+
+    // Cloud body
+    const cloudGrad = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, c.w * 0.5);
+    cloudGrad.addColorStop(0, `rgba(60,60,90,${stormGlow + 0.3})`);
+    cloudGrad.addColorStop(0.7, `rgba(30,30,50,${stormGlow + 0.15})`);
+    cloudGrad.addColorStop(1, 'rgba(15,15,30,0)');
+    ctx.fillStyle = cloudGrad;
+
+    // Draw multiple circles for cloud shape
+    for (let i = 0; i < 5; i++) {
+      const ox = (i - 2) * c.w * 0.22;
+      const oy = Math.sin(i * 1.5) * c.h * 0.3;
+      const radius = c.w * (0.2 + Math.random() * 0.05);
+      ctx.beginPath();
+      ctx.ellipse(c.x + ox, c.y + oy, radius, c.h * 0.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Occasional cloud glow (pre-lightning)
+    if (intensity > 60 && Math.random() < 0.003) {
+      const flashGrad = ctx.createRadialGradient(c.x, c.y + c.h, 0, c.x, c.y + c.h, c.w * 0.4);
+      flashGrad.addColorStop(0, `rgba(200,220,255,${0.1 + Math.random() * 0.1})`);
+      flashGrad.addColorStop(1, 'rgba(200,220,255,0)');
+      ctx.fillStyle = flashGrad;
+      ctx.fillRect(c.x - c.w * 0.5, c.y, c.w, c.h * 3);
+    }
+
+    ctx.restore();
+  });
+
+  // Ground
+  const groundGrad = ctx.createLinearGradient(0, canvas.height * 0.85, 0, canvas.height);
+  groundGrad.addColorStop(0, 'rgba(10,15,30,0)');
+  groundGrad.addColorStop(1, 'rgba(10,15,30,0.8)');
+  ctx.fillStyle = groundGrad;
+  ctx.fillRect(0, canvas.height * 0.85, canvas.width, canvas.height * 0.15);
+
+  // Draw bolts
+  state.bolts = state.bolts.filter(b => b.life > 0);
+  state.bolts.forEach(bolt => {
+    drawBolt(bolt);
+    bolt.life -= bolt.decay;
+  });
+
+  requestAnimationFrame(render);
+}
+
+function drawBolt(bolt) {
+  const { points, branches, colorScheme, life, glowSize } = bolt;
+  const alpha = life;
+
+  // Outer glow
+  ctx.save();
+  ctx.strokeStyle = colorScheme.main;
+  ctx.lineWidth = glowSize * 3;
+  ctx.globalAlpha = alpha * 0.15;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(points[0].x, points[0].y);
+  points.forEach(p => ctx.lineTo(p.x, p.y));
+  ctx.stroke();
+
+  // Mid glow
+  ctx.lineWidth = glowSize * 1.5;
+  ctx.globalAlpha = alpha * 0.3;
+  ctx.beginPath();
+  ctx.moveTo(points[0].x, points[0].y);
+  points.forEach(p => ctx.lineTo(p.x, p.y));
+  ctx.stroke();
+
+  // Core
+  ctx.lineWidth = 2;
+  ctx.globalAlpha = alpha;
+  ctx.strokeStyle = colorScheme.glow;
+  ctx.shadowColor = colorScheme.main;
+  ctx.shadowBlur = glowSize * 2;
+  ctx.beginPath();
+  ctx.moveTo(points[0].x, points[0].y);
+  points.forEach(p => ctx.lineTo(p.x, p.y));
+  ctx.stroke();
+
+  // Draw branches
+  ctx.lineWidth = 1.2;
+  ctx.shadowBlur = glowSize;
+  ctx.strokeStyle = colorScheme.secondary;
+  ctx.globalAlpha = alpha * 0.6;
+  branches.forEach(bPoints => {
+    ctx.beginPath();
+    ctx.moveTo(bPoints[0].x, bPoints[0].y);
+    bPoints.forEach(p => ctx.lineTo(p.x, p.y));
+    ctx.stroke();
+  });
+
+  ctx.restore();
+}
+
+// ========== EFFECTS ==========
+function triggerFlash() {
+  const overlay = $('flashOverlay');
+  overlay.classList.add('flash');
+  document.body.classList.add('shake');
+  setTimeout(() => {
+    overlay.classList.remove('flash');
+    document.body.classList.remove('shake');
+  }, 150);
+}
+
+function updateStats() {
+  $('statStrikes').textContent = state.strikes;
+  $('statBranches').textContent = state.totalBranches;
+  $('statEnergy').textContent = state.totalEnergy.toLocaleString();
+  $('statTemp').textContent = state.maxTemp.toLocaleString();
+  $('statVelocity').textContent = state.maxVelocity;
+}
+
+function clearBolts() {
+  state.bolts = [];
+}
+
+function toggleAuto() {
+  state.autoMode = !state.autoMode;
+  const btn = $('autoBtn');
+  if (state.autoMode) {
+    btn.classList.add('active');
+    btn.textContent = '⏹️ Stop';
+    const interval = Math.max(200, 2000 - parseInt($('intensity').value) * 15);
+    state.autoTimer = setInterval(() => {
+      if (state.autoMode) strike();
+    }, interval);
+  } else {
+    btn.classList.remove('active');
+    btn.textContent = '🔄 Auto';
+    clearInterval(state.autoTimer);
+  }
+}
+
+// Auto-update auto timer when intensity changes
+$('intensity').addEventListener('input', () => {
+  if (state.autoMode) {
+    clearInterval(state.autoTimer);
+    const interval = Math.max(200, 2000 - parseInt($('intensity').value) * 15);
+    state.autoTimer = setInterval(() => {
+      if (state.autoMode) strike();
+    }, interval);
+  }
+});
+
+window.addEventListener('resize', () => {
+  const container = canvas.parentElement;
+  canvas.width = container.clientWidth - 24;
+  state.canvasW = canvas.width;
+  state.clouds.forEach(c => {
+    if (c.x > canvas.width) c.x = Math.random() * canvas.width;
+  });
+});
+
+window.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>
